@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { collegeService, reviewService, galleryService, cutoffService, courseService, authService } from "../services/api";
+import { collegeService, reviewService, galleryService, cutoffService, courseService, authService, collegeStudentService, problemService } from "../services/api";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "./ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
-import { Star, Users, MessageSquare, LogOut, MapPin, Building, Briefcase, IndianRupee, Upload, Camera, Trash2, Image, Video, Plus, Home, Settings, KeyRound, AlertTriangle, ChevronDown, Eye, EyeOff } from "lucide-react";
+import { Star, Users, MessageSquare, LogOut, MapPin, Building, Briefcase, IndianRupee, Upload, Camera, Trash2, Image, Video, Plus, Home, Settings, KeyRound, AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, Eye, EyeOff, GraduationCap, CheckCircle, Clock, X } from "lucide-react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
@@ -51,6 +51,11 @@ export function CollegeDashboard({ user, onLogout, onGoHome }) {
     const [editFormData, setEditFormData] = useState({});
     const [uploading, setUploading] = useState(false);
 
+    // Banner Carousel State
+    const [bannerImages, setBannerImages] = useState([]);
+    const [currentBannerIndex, setCurrentBannerIndex] = useState(0);
+    const [bannerUploading, setBannerUploading] = useState(false);
+
     // Cutoffs State
     const [cutoffs, setCutoffs] = useState([]);
     const [isEditingCutoff, setIsEditingCutoff] = useState(null); // null if creating or ID if editing
@@ -76,6 +81,42 @@ export function CollegeDashboard({ user, onLogout, onGoHome }) {
         number_of_students: ''
     });
     const DEGREE_TYPES = ['B.E/B.TECH', 'MBA', 'BCA', 'B.Sc', 'M.Tech', 'Diploma', 'Other'];
+
+    // Student Data State
+    const [students, setStudents] = useState([]);
+    const [showStudentForm, setShowStudentForm] = useState(false);
+    const [studentFormData, setStudentFormData] = useState({
+        first_name: '',
+        middle_name: '',
+        last_name: '',
+        branch: '',
+        year_of_admission: new Date().getFullYear(),
+        year_of_passout: new Date().getFullYear() + 4
+    });
+
+    // Problems State
+    const [problems, setProblems] = useState([]);
+    const [selectedProblem, setSelectedProblem] = useState(null);
+    const [showResolveForm, setShowResolveForm] = useState(false);
+    const [resolveData, setResolveData] = useState({ action_description: '' });
+    const [resolveAttachments, setResolveAttachments] = useState([]);
+    const [resolving, setResolving] = useState(false);
+    const [resolveError, setResolveError] = useState('');
+
+    const PROBLEM_TYPES = [
+        { value: 'technical', label: 'Technical' },
+        { value: 'maintenance', label: 'Maintenance' },
+        { value: 'harassment', label: 'Harassment' },
+        { value: 'ragging', label: 'Ragging' },
+        { value: 'others', label: 'Others' },
+    ];
+    const TYPE_COLORS = {
+        technical: 'bg-blue-100 text-blue-800',
+        maintenance: 'bg-orange-100 text-orange-800',
+        harassment: 'bg-red-100 text-red-800',
+        ragging: 'bg-purple-100 text-purple-800',
+        others: 'bg-gray-100 text-gray-800',
+    };
 
     // New College Creation State
     const [newCollegeData, setNewCollegeData] = useState({
@@ -108,6 +149,16 @@ export function CollegeDashboard({ user, onLogout, onGoHome }) {
             });
         }
     }, [college]);
+
+    // Auto-rotate banner images
+    useEffect(() => {
+        if (bannerImages.length > 1) {
+            const timer = setInterval(() => {
+                setCurrentBannerIndex((prev) => (prev === bannerImages.length - 1 ? 0 : prev + 1));
+            }, 5000);
+            return () => clearInterval(timer);
+        }
+    }, [bannerImages.length]);
 
     const handleUpdateCollege = async (e) => {
         e.preventDefault();
@@ -259,6 +310,62 @@ export function CollegeDashboard({ user, onLogout, onGoHome }) {
         }
     };
 
+    const handleOpenStudentForm = () => {
+        const initialBranch = courses.length > 0 ? courses[0].id : '';
+        setStudentFormData({
+            first_name: '',
+            middle_name: '',
+            last_name: '',
+            branch: initialBranch,
+            year_of_admission: new Date().getFullYear(),
+            year_of_passout: new Date().getFullYear() + 4
+        });
+        setShowStudentForm(true);
+    };
+
+    const handleSaveStudent = async (e) => {
+        e.preventDefault();
+        try {
+            setLoading(true);
+            const data = { 
+                ...studentFormData, 
+                college: college.id, 
+                branch: parseInt(studentFormData.branch),
+                year_of_admission: parseInt(studentFormData.year_of_admission),
+                year_of_passout: parseInt(studentFormData.year_of_passout)
+            };
+            const newStudent = await collegeStudentService.create(data);
+            setStudents(prev => [...prev, newStudent]);
+            alert("Student added successfully to database!");
+            setShowStudentForm(false);
+            setStudentFormData({
+                first_name: '',
+                middle_name: '',
+                last_name: '',
+                branch: '',
+                year_of_admission: new Date().getFullYear(),
+                year_of_passout: new Date().getFullYear() + 4
+            });
+        } catch (error) {
+            console.error("Failed to save student", error);
+            alert("Failed to save student record. Make sure all fields are valid.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleDeleteStudent = async (id) => {
+        if (!confirm("Are you sure you want to delete this student record?")) return;
+        try {
+            await collegeStudentService.delete(id);
+            setStudents(prev => prev.filter(s => s.id !== id));
+            alert("Student record deleted successfully!");
+        } catch (error) {
+            console.error("Failed to delete student", error);
+            alert("Failed to delete student record.");
+        }
+    };
+
     const handleEditCourseInit = (course) => {
         setIsEditingCourse(course.id);
         setCourseFormData({
@@ -341,12 +448,28 @@ export function CollegeDashboard({ user, onLogout, onGoHome }) {
                 const galleryData = await galleryService.getByCollege(user.college_id);
                 setGalleryMedia(galleryData);
 
+                // Filter banner images from gallery (campus category) for the carousel
+                const bannerImgs = galleryData.filter(item => item.file && (item.file.endsWith('.jpg') || item.file.endsWith('.jpeg') || item.file.endsWith('.png') || item.file.endsWith('.webp') || item.file.endsWith('.gif') || item.category === 'campus'));
+                setBannerImages(bannerImgs);
+
                 // Initialize cutoffs locally
                 if (collegeData.cutoffs) {
                     setCutoffs(collegeData.cutoffs);
                 }
                 if (collegeData.courses) {
                     setCourses(collegeData.courses);
+                }
+                
+                // Fetch student records
+                const studentList = await collegeStudentService.getByCollege(user.college_id);
+                setStudents(studentList);
+
+                // Fetch problem reports
+                try {
+                    const problemsData = await problemService.getAll();
+                    setProblems(problemsData);
+                } catch (err) {
+                    console.warn("Could not fetch problems", err);
                 }
             } catch (error) {
                 console.error("Failed to fetch dashboard data", error);
@@ -527,50 +650,142 @@ export function CollegeDashboard({ user, onLogout, onGoHome }) {
             </header>
 
             <main className="container mx-auto px-6 py-8">
-                {/* College Info & Stats */}
-                <div className="bg-white rounded-lg p-6 shadow-sm mb-8 flex items-center gap-6">
-                    <div className="relative group w-32 h-32 flex-shrink-0">
-                        {college.image ? (
-                            <img
-                                src={college.image}
-                                alt={college.name}
-                                className="w-full h-full object-cover rounded-lg border"
-                            />
-                        ) : (
-                            <div className="w-full h-full bg-gray-100 rounded-lg flex items-center justify-center border text-gray-400">
-                                <Building className="w-12 h-12" />
-                            </div>
-                        )}
-                        <label className="absolute inset-0 bg-black/50 text-white flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer rounded-lg">
-                            <Camera className="w-6 h-6 mb-1" />
-                            <span className="text-xs">Change Photo</span>
-                            <input
-                                type="file"
-                                accept="image/*"
-                                className="hidden"
-                                onChange={handlePhotoUpload}
-                                disabled={uploading}
-                            />
-                        </label>
-                        {uploading && <div className="absolute inset-0 bg-white/80 flex items-center justify-center z-10 rounded-lg"><span className="text-xs font-bold">Uploading...</span></div>}
+                {/* College Info & Stats - with Background Carousel */}
+                <div className={`relative overflow-hidden mb-8 ${bannerImages.length > 0 ? 'rounded-2xl shadow-lg' : 'bg-white rounded-lg shadow-sm'}`}>
+                    {/* Carousel Background */}
+                    {bannerImages.length > 0 && (
+                        <>
+                            {bannerImages.map((img, index) => (
+                                <div
+                                    key={img.id}
+                                    className="absolute inset-0 transition-opacity duration-700 ease-in-out"
+                                    style={{ opacity: index === currentBannerIndex ? 1 : 0 }}
+                                >
+                                    <img
+                                        src={img.file}
+                                        alt={`College banner ${index + 1}`}
+                                        className="w-full h-full object-cover"
+                                    />
+                                </div>
+                            ))}
+                            {/* Carousel Navigation Arrows */}
+                            {bannerImages.length > 1 && (
+                                <>
+                                    <button
+                                        onClick={() => setCurrentBannerIndex(prev => prev === 0 ? bannerImages.length - 1 : prev - 1)}
+                                        className="absolute left-3 top-1/2 -translate-y-1/2 z-20 bg-black/40 hover:bg-black/60 text-white rounded-full p-1.5 transition-colors"
+                                    >
+                                        <ChevronLeft className="w-5 h-5" />
+                                    </button>
+                                    <button
+                                        onClick={() => setCurrentBannerIndex(prev => prev === bannerImages.length - 1 ? 0 : prev + 1)}
+                                        className="absolute right-3 top-1/2 -translate-y-1/2 z-20 bg-black/40 hover:bg-black/60 text-white rounded-full p-1.5 transition-colors"
+                                    >
+                                        <ChevronRight className="w-5 h-5" />
+                                    </button>
+                                    {/* Dots Indicator */}
+                                    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex gap-1.5">
+                                        {bannerImages.map((_, idx) => (
+                                            <button
+                                                key={idx}
+                                                onClick={() => setCurrentBannerIndex(idx)}
+                                                className={`w-2 h-2 rounded-full transition-colors ${idx === currentBannerIndex ? 'bg-white' : 'bg-white/50'}`}
+                                            />
+                                        ))}
+                                    </div>
+                                </>
+                            )}
+                            {/* Dark Gradient Overlay for readability */}
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-black/20 z-10 pointer-events-none" />
+                        </>
+                    )}
+
+                    {/* Add Banner Image '+' Button */}
+                    <div className={`absolute top-4 right-4 z-50 rounded-full p-2 cursor-pointer transition-colors ${bannerImages.length > 0 ? 'bg-white/20 hover:bg-white/40 backdrop-blur-sm text-white' : 'bg-gray-100 hover:bg-gray-200 text-gray-800 border'}`} title="Add carousel image">
+                        <Plus className="w-5 h-5" />
+                        <input
+                            type="file"
+                            accept="image/*"
+                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-50"
+                            disabled={bannerUploading}
+                            onChange={async (e) => {
+                                const file = e.target.files[0];
+                                if (!file) return;
+                                try {
+                                    setBannerUploading(true);
+                                    const formData = new FormData();
+                                    formData.append('file', file);
+                                    formData.append('college', college.id);
+                                    formData.append('category', 'campus');
+                                    formData.append('title', file.name.split('.')[0]);
+                                    const newMedia = await galleryService.upload(formData);
+                                    setBannerImages(prev => [...prev, newMedia]);
+                                    setGalleryMedia(prev => [newMedia, ...prev]);
+                                    setCurrentBannerIndex(bannerImages.length);
+                                } catch (error) {
+                                    console.error("Banner upload failed", error);
+                                    alert("Failed to upload banner image.");
+                                } finally {
+                                    setBannerUploading(false);
+                                    e.target.value = '';
+                                }
+                            }}
+                        />
                     </div>
-                    <div>
-                        <h2 className="text-2xl font-bold text-gray-900">{college.name}</h2>
-                        <p className="text-gray-500 flex items-center gap-1 mt-1">
-                            <MapPin className="w-4 h-4" /> {college.location}
-                        </p>
-                        <div className="flex gap-4 mt-4">
-                            <div className="text-center px-4 py-2 bg-blue-50 rounded-lg border border-blue-100">
-                                <p className="text-xs text-blue-600 font-medium uppercase tracking-wide">Avg Package</p>
-                                <p className="text-lg font-bold text-blue-900">₹{college.average_package || "N/A"} LPA</p>
-                            </div>
-                            <div className="text-center px-4 py-2 bg-green-50 rounded-lg border border-green-100">
-                                <p className="text-xs text-green-600 font-medium uppercase tracking-wide">Highest Package</p>
-                                <p className="text-lg font-bold text-green-900">₹{college.highest_package || "N/A"} LPA</p>
-                            </div>
-                            <div className="text-center px-4 py-2 bg-yellow-50 rounded-lg border border-yellow-100">
-                                <p className="text-xs text-yellow-600 font-medium uppercase tracking-wide">Rating</p>
-                                <p className="text-lg font-bold text-yellow-900">{college.average_rating || "0.0"}/5</p>
+                    {bannerUploading && (
+                        <div className={`absolute top-4 right-16 z-[60] px-3 py-1.5 rounded-full text-xs ${bannerImages.length > 0 ? 'bg-black/60 text-white' : 'bg-gray-200 text-gray-800'}`}>
+                            Uploading...
+                        </div>
+                    )}
+
+                    {/* Foreground Content */}
+                    <div className={`relative z-10 flex gap-6 ${bannerImages.length > 0 ? 'p-6 items-end' : 'p-6 items-center'}`} style={bannerImages.length > 0 ? { minHeight: '280px' } : {}}>
+                        {/* College Logo */}
+                        <div className={`relative group flex-shrink-0 overflow-hidden ${bannerImages.length > 0 ? 'rounded-xl border-2 border-white/30 shadow-lg' : 'rounded-lg border'}`} style={{ width: '128px', height: '128px', minWidth: '128px', minHeight: '128px', maxWidth: '128px', maxHeight: '128px' }}>
+                            {college.image ? (
+                                <img
+                                    src={college.image}
+                                    alt={college.name}
+                                    className="w-full h-full object-cover"
+                                />
+                            ) : (
+                                <div className={`w-full h-full flex items-center justify-center ${bannerImages.length > 0 ? 'bg-white/20 backdrop-blur-sm text-white/70' : 'bg-gray-100 text-gray-400'}`}>
+                                    <Building className="w-12 h-12" />
+                                </div>
+                            )}
+                            <label className="absolute inset-0 bg-black/50 text-white flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer rounded-xl">
+                                <Camera className="w-6 h-6 mb-1" />
+                                <span className="text-xs">Change Logo</span>
+                                <input
+                                    type="file"
+                                    accept="image/*"
+                                    className="hidden"
+                                    onChange={handlePhotoUpload}
+                                    disabled={uploading}
+                                />
+                            </label>
+                            {uploading && <div className="absolute inset-0 bg-white/80 flex items-center justify-center z-10 rounded-xl"><span className="text-xs font-bold text-gray-800">Uploading...</span></div>}
+                        </div>
+
+                        {/* College Info */}
+                        <div className="flex-1">
+                            <h2 className={`text-2xl font-bold ${bannerImages.length > 0 ? 'text-white drop-shadow-md' : 'text-gray-900'}`}>{college.name}</h2>
+                            <p className={`flex items-center gap-1 mt-1 text-sm ${bannerImages.length > 0 ? 'text-white/80' : 'text-gray-500'}`}>
+                                <MapPin className="w-4 h-4" /> {college.location}
+                            </p>
+                            <div className="flex gap-4 mt-4">
+                                <div className={`text-center px-4 py-2 rounded-lg border ${bannerImages.length > 0 ? 'bg-white/15 backdrop-blur-sm border-white/20' : 'bg-blue-50 border-blue-100'}`}>
+                                    <p className={`text-[10px] font-medium uppercase tracking-wide ${bannerImages.length > 0 ? 'text-blue-200' : 'text-blue-600'}`}>Avg Package</p>
+                                    <p className={`text-base font-bold ${bannerImages.length > 0 ? 'text-white' : 'text-blue-900'}`}>₹{college.average_package || "N/A"} LPA</p>
+                                </div>
+                                <div className={`text-center px-4 py-2 rounded-lg border ${bannerImages.length > 0 ? 'bg-white/15 backdrop-blur-sm border-white/20' : 'bg-green-50 border-green-100'}`}>
+                                    <p className={`text-[10px] font-medium uppercase tracking-wide ${bannerImages.length > 0 ? 'text-green-200' : 'text-green-600'}`}>Highest Package</p>
+                                    <p className={`text-base font-bold ${bannerImages.length > 0 ? 'text-white' : 'text-green-900'}`}>₹{college.highest_package || "N/A"} LPA</p>
+                                </div>
+                                <div className={`text-center px-4 py-2 rounded-lg border ${bannerImages.length > 0 ? 'bg-white/15 backdrop-blur-sm border-white/20' : 'bg-yellow-50 border-yellow-100'}`}>
+                                    <p className={`text-[10px] font-medium uppercase tracking-wide ${bannerImages.length > 0 ? 'text-yellow-200' : 'text-yellow-600'}`}>Rating</p>
+                                    <p className={`text-base font-bold ${bannerImages.length > 0 ? 'text-white' : 'text-yellow-900'}`}>{college.average_rating || "0.0"}/5</p>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -584,6 +799,16 @@ export function CollegeDashboard({ user, onLogout, onGoHome }) {
                         <TabsTrigger value="cutoffs">Cutoffs</TabsTrigger>
                         <TabsTrigger value="gallery">Gallery</TabsTrigger>
                         <TabsTrigger value="courses">Branches & Courses</TabsTrigger>
+                        <TabsTrigger value="students">Student Data</TabsTrigger>
+                        <TabsTrigger value="problems" className="flex items-center gap-1.5">
+                            <AlertTriangle className="w-3.5 h-3.5" />
+                            Problems
+                            {problems.filter(p => p.status === 'pending').length > 0 && (
+                                <span className="ml-1 bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">
+                                    {problems.filter(p => p.status === 'pending').length}
+                                </span>
+                            )}
+                        </TabsTrigger>
                         <TabsTrigger value="details">College Details</TabsTrigger>
                     </TabsList>
 
@@ -797,6 +1022,155 @@ export function CollegeDashboard({ user, onLogout, onGoHome }) {
                                         <div className="text-center py-8 text-gray-500">No branches added yet.</div>
                                     )}
                                 </div>
+                            </CardContent>
+                        </Card>
+                    </TabsContent>
+
+                    <TabsContent value="students">
+                        <Card>
+                            <CardHeader className="flex flex-row items-center justify-between">
+                                <div>
+                                    <CardTitle className="flex items-center gap-2">
+                                        <GraduationCap className="w-5 h-5 text-blue-600" />
+                                        Official Student Records
+                                    </CardTitle>
+                                    <CardDescription>
+                                        Manage your college's official student list. Students must be on this list to successfully verify and sign up.
+                                    </CardDescription>
+                                </div>
+                                <Button size="sm" onClick={handleOpenStudentForm}>
+                                    <Plus className="w-4 h-4 mr-1" /> Add Student
+                                </Button>
+                            </CardHeader>
+                            <CardContent>
+                                {showStudentForm && (
+                                    <div className="bg-gray-50 p-6 rounded-lg border mb-8">
+                                        <h4 className="font-semibold text-gray-900 mb-4">Add Official Student</h4>
+                                        <form onSubmit={handleSaveStudent} className="space-y-4">
+                                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                                <div>
+                                                    <Label>First Name</Label>
+                                                    <Input 
+                                                        required 
+                                                        value={studentFormData.first_name} 
+                                                        onChange={(e) => setStudentFormData({ ...studentFormData, first_name: e.target.value })} 
+                                                        placeholder="e.g. Rahul" 
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <Label>Middle Name</Label>
+                                                    <Input 
+                                                        value={studentFormData.middle_name} 
+                                                        onChange={(e) => setStudentFormData({ ...studentFormData, middle_name: e.target.value })} 
+                                                        placeholder="e.g. Kumar" 
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <Label>Last Name</Label>
+                                                    <Input 
+                                                        required 
+                                                        value={studentFormData.last_name} 
+                                                        onChange={(e) => setStudentFormData({ ...studentFormData, last_name: e.target.value })} 
+                                                        placeholder="e.g. Sharma" 
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <Label>Branch / Course</Label>
+                                                    <select 
+                                                        required 
+                                                        className="flex h-10 w-full rounded-md border border-slate-300 bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400" 
+                                                        value={studentFormData.branch} 
+                                                        onChange={(e) => setStudentFormData({ ...studentFormData, branch: e.target.value })}
+                                                    >
+                                                        <option value="" disabled>Select Branch</option>
+                                                        {courses.map(course => (
+                                                            <option key={course.id} value={course.id}>
+                                                                {course.degree_type} - {course.name}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <div>
+                                                    <Label>Year of Admission</Label>
+                                                    <Input 
+                                                        type="number" 
+                                                        required 
+                                                        value={studentFormData.year_of_admission} 
+                                                        onChange={(e) => setStudentFormData({ ...studentFormData, year_of_admission: e.target.value })} 
+                                                        placeholder="e.g. 2023" 
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <Label>Year of Passout</Label>
+                                                    <Input 
+                                                        type="number" 
+                                                        required 
+                                                        value={studentFormData.year_of_passout} 
+                                                        onChange={(e) => setStudentFormData({ ...studentFormData, year_of_passout: e.target.value })} 
+                                                        placeholder="e.g. 2027" 
+                                                    />
+                                                </div>
+                                            </div>
+                                            <div className="flex gap-2 justify-end mt-4">
+                                                <Button type="button" variant="outline" onClick={() => setShowStudentForm(false)}>
+                                                    Cancel
+                                                </Button>
+                                                <Button type="submit" disabled={loading}>
+                                                    {loading ? "Adding..." : "Add Student Record"}
+                                                </Button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                )}
+                                
+                                {students.length === 0 ? (
+                                    <div className="text-center py-8 text-gray-500">
+                                        No student records uploaded yet. Add students so they can verify their accounts.
+                                    </div>
+                                ) : (
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-sm text-left text-gray-500 border">
+                                            <thead className="text-xs text-gray-700 uppercase bg-gray-50 border-b">
+                                                <tr>
+                                                    <th scope="col" className="px-6 py-3">Student Name</th>
+                                                    <th scope="col" className="px-6 py-3">Degree & Branch</th>
+                                                    <th scope="col" className="px-6 py-3 text-center">Admission Year</th>
+                                                    <th scope="col" className="px-6 py-3 text-center">Passout Year</th>
+                                                    <th scope="col" className="px-6 py-3 text-right">Actions</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {students.map((student) => (
+                                                    <tr key={student.id} className="bg-white border-b hover:bg-gray-50">
+                                                        <td className="px-6 py-4 font-medium text-gray-900 whitespace-nowrap">
+                                                            {student.first_name} {student.middle_name ? student.middle_name + " " : ""}{student.last_name}
+                                                        </td>
+                                                        <td className="px-6 py-4">
+                                                            {student.branch_degree_type} - {student.branch_name}
+                                                        </td>
+                                                        <td className="px-6 py-4 text-center">
+                                                            {student.year_of_admission}
+                                                        </td>
+                                                        <td className="px-6 py-4 text-center">
+                                                            {student.year_of_passout}
+                                                        </td>
+                                                        <td className="px-6 py-4 text-right">
+                                                            <Button 
+                                                                variant="ghost" 
+                                                                size="icon" 
+                                                                className="text-red-600 hover:text-red-900 hover:bg-red-50"
+                                                                onClick={() => handleDeleteStudent(student.id)}
+                                                                title="Delete Record"
+                                                            >
+                                                                <Trash2 className="w-4 h-4" />
+                                                            </Button>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
                             </CardContent>
                         </Card>
                     </TabsContent>
@@ -1243,6 +1617,230 @@ export function CollegeDashboard({ user, onLogout, onGoHome }) {
                             </CardContent>
                         </Card>
                     </TabsContent>
+
+                    {/* Problems Tab */}
+                    <TabsContent value="problems">
+                        <Card>
+                            <CardHeader className="flex flex-row items-center justify-between">
+                                <CardTitle className="flex items-center gap-2">
+                                    <AlertTriangle className="w-5 h-5 text-yellow-500" />
+                                    Student Problem Reports
+                                </CardTitle>
+                                <div className="flex items-center gap-3">
+                                    <span className="text-xs bg-yellow-100 text-yellow-700 px-2 py-1 rounded-full font-medium">
+                                        Pending: {problems.filter(p => p.status === 'pending').length}
+                                    </span>
+                                    <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded-full font-medium">
+                                        Resolved: {problems.filter(p => p.status === 'resolved').length}
+                                    </span>
+                                </div>
+                            </CardHeader>
+                            <CardContent>
+                                {problems.length === 0 ? (
+                                    <div className="text-center py-12">
+                                        <AlertTriangle className="w-10 h-10 mx-auto text-gray-300 mb-3" />
+                                        <p className="text-gray-500">No problems reported yet.</p>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-3">
+                                        {problems.map(problem => (
+                                            <div
+                                                key={problem.id}
+                                                className={`border rounded-lg p-4 cursor-pointer hover:shadow-md transition-shadow ${problem.status === 'resolved' ? 'border-green-200 bg-green-50/30' : 'border-yellow-200 bg-yellow-50/30'}`}
+                                                onClick={() => { setSelectedProblem(problem); setShowResolveForm(false); setResolveData({ action_description: '' }); setResolveAttachments([]); }}
+                                            >
+                                                <div className="flex items-start justify-between">
+                                                    <div className="flex-1">
+                                                        <div className="flex items-center gap-2 mb-2">
+                                                            <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${TYPE_COLORS[problem.problem_type] || TYPE_COLORS.others}`}>
+                                                                {PROBLEM_TYPES.find(t => t.value === problem.problem_type)?.label || problem.problem_type}
+                                                            </span>
+                                                            <span className={`text-xs font-medium px-2 py-0.5 rounded-full flex items-center gap-1 ${problem.status === 'resolved' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
+                                                                {problem.status === 'resolved' ? <CheckCircle className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+                                                                {problem.status === 'resolved' ? 'Action Taken' : 'Pending'}
+                                                            </span>
+                                                        </div>
+                                                        <p className="text-sm font-medium text-gray-900">{problem.student_name}</p>
+                                                        <p className="text-sm text-gray-600 line-clamp-2 mt-1">{problem.description}</p>
+                                                    </div>
+                                                    <div className="text-right ml-4 flex-shrink-0">
+                                                        <p className="text-xs text-gray-400">{new Date(problem.created_at).toLocaleDateString()}</p>
+                                                        {(problem.media || []).filter(m => !m.is_resolution).length > 0 && (
+                                                            <p className="text-xs text-gray-400 mt-1 flex items-center gap-1 justify-end">
+                                                                <Image className="w-3 h-3" /> {(problem.media || []).filter(m => !m.is_resolution).length}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </CardContent>
+                        </Card>
+                    </TabsContent>
+
+                    {/* Problem Detail / Resolve Dialog */}
+                    <Dialog open={!!selectedProblem} onOpenChange={() => setSelectedProblem(null)}>
+                        <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
+                            {selectedProblem && (() => {
+                                const complaintMedia = (selectedProblem.media || []).filter(m => !m.is_resolution);
+                                const resolutionMedia = (selectedProblem.media || []).filter(m => m.is_resolution);
+                                return (
+                                    <>
+                                        <DialogHeader>
+                                            <DialogTitle className="text-lg font-bold text-gray-900">Problem Report</DialogTitle>
+                                        </DialogHeader>
+                                        <div className="space-y-4 mt-2">
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                                <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${TYPE_COLORS[selectedProblem.problem_type] || TYPE_COLORS.others}`}>
+                                                    {PROBLEM_TYPES.find(t => t.value === selectedProblem.problem_type)?.label}
+                                                </span>
+                                                <span className={`text-xs font-medium px-2 py-0.5 rounded-full flex items-center gap-1 ${selectedProblem.status === 'resolved' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
+                                                    {selectedProblem.status === 'resolved' ? <CheckCircle className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+                                                    {selectedProblem.status === 'resolved' ? 'Action Taken' : 'Pending'}
+                                                </span>
+                                            </div>
+                                            <div>
+                                                <p className="text-xs text-gray-400 mb-0.5">Reported by</p>
+                                                <p className="text-sm font-semibold text-gray-900">{selectedProblem.student_name}</p>
+                                                <p className="text-xs text-gray-400">{new Date(selectedProblem.created_at).toLocaleString()}</p>
+                                            </div>
+                                            <div>
+                                                <p className="text-xs text-gray-400 mb-1">Description</p>
+                                                <p className="text-sm text-gray-700 whitespace-pre-line bg-gray-50 p-3 rounded-lg border">{selectedProblem.description}</p>
+                                            </div>
+                                            {complaintMedia.length > 0 && (
+                                                <div>
+                                                    <p className="text-xs text-gray-400 mb-2">Attached Evidence</p>
+                                                    <div className="grid grid-cols-3 gap-2">
+                                                        {complaintMedia.map(media => (
+                                                            <div key={media.id} className="rounded-lg overflow-hidden border bg-gray-100 aspect-square">
+                                                                {media.file_type === 'image' ? (
+                                                                    <img src={media.file_url || media.file} alt="Evidence" className="w-full h-full object-cover" />
+                                                                ) : (
+                                                                    <video src={media.file_url || media.file} controls className="w-full h-full object-cover" />
+                                                                )}
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            {/* Resolution section */}
+                                            {selectedProblem.status === 'resolved' && (
+                                                <div className="bg-green-50 p-4 rounded-xl border border-green-200">
+                                                    <h4 className="text-sm font-semibold text-green-800 flex items-center gap-2 mb-2">
+                                                        <CheckCircle className="w-4 h-4" /> Action Taken
+                                                    </h4>
+                                                    <p className="text-sm text-green-700 whitespace-pre-line">{selectedProblem.action_description}</p>
+                                                    {selectedProblem.resolved_at && (
+                                                        <p className="text-xs text-green-500 mt-2">Resolved on: {new Date(selectedProblem.resolved_at).toLocaleString()}</p>
+                                                    )}
+                                                    {resolutionMedia.length > 0 && (
+                                                        <div className="mt-3 grid grid-cols-3 gap-2">
+                                                            {resolutionMedia.map(media => (
+                                                                <div key={media.id} className="rounded-lg overflow-hidden border border-green-200 aspect-square">
+                                                                    {media.file_type === 'image' ? (
+                                                                        <img src={media.file_url || media.file} alt="Resolution" className="w-full h-full object-cover" />
+                                                                    ) : (
+                                                                        <video src={media.file_url || media.file} controls className="w-full h-full object-cover" />
+                                                                    )}
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )}
+
+                                            {/* Resolve form for pending problems */}
+                                            {selectedProblem.status === 'pending' && !showResolveForm && (
+                                                <Button className="w-full" onClick={() => setShowResolveForm(true)}>
+                                                    <CheckCircle className="w-4 h-4 mr-2" /> Mark as Action Taken
+                                                </Button>
+                                            )}
+
+                                            {selectedProblem.status === 'pending' && showResolveForm && (
+                                                <div className="bg-blue-50 p-4 rounded-xl border border-blue-200 space-y-3">
+                                                    <h4 className="text-sm font-semibold text-blue-800">Describe the action taken</h4>
+                                                    <Textarea
+                                                        required
+                                                        placeholder="Describe what action was taken to resolve this problem..."
+                                                        className="min-h-[100px] bg-white"
+                                                        value={resolveData.action_description}
+                                                        onChange={(e) => setResolveData({ action_description: e.target.value })}
+                                                    />
+                                                    <div>
+                                                        <p className="text-xs text-blue-600 mb-1">Attach resolution evidence (optional)</p>
+                                                        <label className="cursor-pointer flex items-center gap-2 bg-white border border-dashed border-blue-300 rounded-lg p-3 hover:border-blue-400 transition-colors">
+                                                            <Upload className="w-4 h-4 text-blue-400" />
+                                                            <span className="text-sm text-blue-500">Upload photos or video</span>
+                                                            <input
+                                                                type="file"
+                                                                accept="image/*,video/*"
+                                                                multiple
+                                                                className="hidden"
+                                                                onChange={(e) => {
+                                                                    const files = Array.from(e.target.files);
+                                                                    setResolveAttachments(prev => [...prev, ...files]);
+                                                                    e.target.value = '';
+                                                                }}
+                                                            />
+                                                        </label>
+                                                        {resolveAttachments.length > 0 && (
+                                                            <div className="flex flex-wrap gap-2 mt-2">
+                                                                {resolveAttachments.map((file, idx) => (
+                                                                    <div key={idx} className="flex items-center gap-1.5 bg-white rounded-md px-2 py-1 text-xs text-gray-700 border">
+                                                                        {file.type.startsWith('image/') ? <Image className="w-3 h-3 text-blue-500" /> : <Video className="w-3 h-3 text-purple-500" />}
+                                                                        <span className="max-w-[100px] truncate">{file.name}</span>
+                                                                        <button type="button" onClick={() => setResolveAttachments(prev => prev.filter((_, i) => i !== idx))} className="text-gray-400 hover:text-red-500">
+                                                                            <X className="w-3 h-3" />
+                                                                        </button>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    {resolveError && <p className="text-xs text-red-500">{resolveError}</p>}
+                                                    <div className="flex gap-2">
+                                                        <Button
+                                                            className="flex-1"
+                                                            disabled={resolving || !resolveData.action_description.trim()}
+                                                            onClick={async () => {
+                                                                try {
+                                                                    setResolving(true);
+                                                                    setResolveError('');
+                                                                    const formData = new FormData();
+                                                                    formData.append('action_description', resolveData.action_description);
+                                                                    resolveAttachments.forEach(file => {
+                                                                        formData.append('resolution_media', file);
+                                                                    });
+                                                                    await problemService.resolve(selectedProblem.id, formData);
+                                                                    alert('Problem marked as resolved!');
+                                                                    setSelectedProblem(null);
+                                                                    // Refresh problems
+                                                                    const data = await problemService.getAll();
+                                                                    setProblems(data);
+                                                                } catch (error) {
+                                                                    console.error('Failed to resolve problem', error);
+                                                                    setResolveError(error.response?.data?.detail || 'Failed to resolve. Please try again.');
+                                                                } finally {
+                                                                    setResolving(false);
+                                                                }
+                                                            }}
+                                                        >
+                                                            {resolving ? 'Submitting...' : 'Confirm Resolution'}
+                                                        </Button>
+                                                        <Button variant="outline" onClick={() => { setShowResolveForm(false); setResolveError(''); }}>Cancel</Button>
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </>
+                                );
+                            })()}
+                        </DialogContent>
+                    </Dialog>
                 </Tabs>
             </main>
 

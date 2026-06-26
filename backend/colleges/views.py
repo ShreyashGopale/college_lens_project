@@ -86,3 +86,120 @@ class CourseViewSet(viewsets.ModelViewSet):
         if college_id:
             queryset = queryset.filter(college_id=college_id)
         return queryset
+
+from .models import CollegeStudent
+from .serializers import CollegeStudentSerializer
+
+class CollegeStudentViewSet(viewsets.ModelViewSet):
+    serializer_class = CollegeStudentSerializer
+
+    def get_queryset(self):
+        queryset = CollegeStudent.objects.all()
+        college_id = self.request.query_params.get('college')
+        if college_id:
+            queryset = queryset.filter(college_id=college_id)
+        return queryset
+
+from rest_framework.permissions import IsAuthenticated
+from rest_framework import serializers
+from .models import ProblemReport, ProblemMedia
+from .serializers import ProblemReportSerializer
+
+class ProblemReportViewSet(viewsets.ModelViewSet):
+    serializer_class = ProblemReportSerializer
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get_queryset(self):
+        user = self.request.user
+        if user.role == 'college_admin':
+            try:
+                college = user.college_profile.college
+                return ProblemReport.objects.filter(college=college).order_by('-created_at')
+            except Exception:
+                return ProblemReport.objects.none()
+        elif user.role == 'student':
+            try:
+                college = user.student_profile.college
+                return ProblemReport.objects.filter(college=college).order_by('-created_at')
+            except Exception:
+                return ProblemReport.objects.none()
+        return ProblemReport.objects.none()
+
+    def perform_create(self, serializer):
+        user = self.request.user
+        if user.role != 'student':
+            raise serializers.ValidationError("Only students can report problems.")
+            
+        try:
+            college = user.student_profile.college
+            if not college:
+                raise serializers.ValidationError("You must be associated with a college to report a problem.")
+        except Exception:
+            raise serializers.ValidationError("You must be associated with a college to report a problem.")
+            
+        problem = serializer.save(user=user, college=college, status='pending')
+        
+        files = self.request.FILES.getlist('attachments')
+        if not files:
+            for key in self.request.FILES:
+                files.extend(self.request.FILES.getlist(key))
+
+        for f in files:
+            content_type = getattr(f, 'content_type', '')
+            filename = getattr(f, 'name', '').lower()
+            
+            is_video = content_type.startswith('video/') or filename.endswith(('.mp4', '.mkv', '.mov', '.avi', '.3gp'))
+            file_type = 'video' if is_video else 'image'
+            
+            ProblemMedia.objects.create(
+                problem=problem,
+                file=f,
+                file_type=file_type,
+                is_resolution=False
+            )
+
+    @action(detail=True, methods=['post'])
+    def resolve(self, request, pk=None):
+        problem = self.get_object()
+        user = request.user
+        
+        try:
+            admin_college = user.college_profile.college
+        except Exception:
+            return Response({'error': 'You do not have a college profile associated.'}, status=status.HTTP_400_BAD_REQUEST)
+            
+        if user.role != 'college_admin' or problem.college != admin_college:
+            return Response({'error': 'You do not have permission to resolve this problem.'}, status=status.HTTP_403_FORBIDDEN)
+            
+        action_description = request.data.get('action_description', '').strip()
+        if not action_description:
+            return Response({'error': 'Please provide details of the action taken.'}, status=status.HTTP_400_BAD_REQUEST)
+            
+        from django.utils import timezone
+        problem.status = 'resolved'
+        problem.action_description = action_description
+        problem.resolved_at = timezone.now()
+        problem.save()
+        
+        files = request.FILES.getlist('attachments')
+        if not files:
+            for key in request.FILES:
+                files.extend(request.FILES.getlist(key))
+                
+        for f in files:
+            content_type = getattr(f, 'content_type', '')
+            filename = getattr(f, 'name', '').lower()
+            
+            is_video = content_type.startswith('video/') or filename.endswith(('.mp4', '.mkv', '.mov', '.avi', '.3gp'))
+            file_type = 'video' if is_video else 'image'
+            
+            ProblemMedia.objects.create(
+                problem=problem,
+                file=f,
+                file_type=file_type,
+                is_resolution=True
+            )
+            
+        serializer = self.get_serializer(problem)
+        return Response(serializer.data, status=status.HTTP_200_OK)

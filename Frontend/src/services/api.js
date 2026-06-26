@@ -198,4 +198,42 @@ export const courseService = {
     }
 };
 
+export const collegeStudentService = {
+    getByCollege: async (collegeId) => {
+        const response = await api.get(`colleges/students/?college=${collegeId}`);
+        return response.data;
+    },
+    create: async (data) => {
+        const response = await api.post('colleges/students/', data);
+        return response.data;
+    },
+    delete: async (id) => {
+        const response = await api.delete(`colleges/students/${id}/`);
+        return response.data;
+    }
+};
+
+export const problemService = {
+    getAll: async () => {
+        const response = await api.get('colleges/problems/');
+        return response.data;
+    },
+    create: async (formData) => {
+        const response = await api.post('colleges/problems/', formData, {
+            headers: {
+                'Content-Type': 'multipart/form-data'
+            }
+        });
+        return response.data;
+    },
+    resolve: async (id, formData) => {
+        const response = await api.post(`colleges/problems/${id}/resolve/`, formData, {
+            headers: {
+                'Content-Type': 'multipart/form-data'
+            }
+        });
+        return response.data;
+    }
+};
+
 export default api;

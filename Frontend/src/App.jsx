@@ -7,12 +7,14 @@ import { CollegeDetail } from "./components/CollegeDetail";
 import { CounsellingForm } from "./components/CounsellingForm";
 
 import { CollegeDashboard } from "./components/CollegeDashboard";
+import { ProblemSection } from "./components/ProblemSection";
 import { collegesData } from "./components/collegeData";
 
 
 export default function App() {
     const [selectedCollegeId, setSelectedCollegeId] = useState(null);
     const [viewingDashboard, setViewingDashboard] = useState(true);
+    const [viewingProblems, setViewingProblems] = useState(false);
     const [collegeDetailInitialTab, setCollegeDetailInitialTab] = useState("info");
     const [showCounsellingForm, setShowCounsellingForm] = useState(false);
     const [user, setUser] = useState(null); // Global user state: { username, role, college_id, ... }
@@ -42,10 +44,17 @@ export default function App() {
                 setViewingDashboard(true);
                 setSelectedCollegeId(null);
                 setShowCounsellingForm(false);
+                setViewingProblems(false);
+            } else if (view === 'problems') {
+                setViewingProblems(true);
+                setSelectedCollegeId(null);
+                setShowCounsellingForm(false);
+                setViewingDashboard(false);
             } else {
                 setSelectedCollegeId(null);
                 setShowCounsellingForm(false);
                 setViewingDashboard(false);
+                setViewingProblems(false);
             }
         };
 
@@ -80,6 +89,7 @@ export default function App() {
         setSelectedCollegeId(null);
         setShowCounsellingForm(false);
         setViewingDashboard(false);
+        setViewingProblems(false);
         navigate({ view: 'home' }, '/');
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
@@ -98,7 +108,16 @@ export default function App() {
 
     const handleDashboardClick = () => {
         setViewingDashboard(true);
+        setViewingProblems(false);
         navigate({ view: 'dashboard' }, '?view=dashboard');
+    };
+
+    const handleProblemSectionClick = () => {
+        setViewingProblems(true);
+        setViewingDashboard(false);
+        setSelectedCollegeId(null);
+        setShowCounsellingForm(false);
+        navigate({ view: 'problems' }, '?view=problems');
     };
 
     const handleLogin = (userData) => {
@@ -122,6 +141,10 @@ export default function App() {
         return <CollegeDashboard user={user} onLogout={handleLogout} onGoHome={() => setViewingDashboard(false)} />;
     }
 
+    if (viewingProblems && user?.role === 'student') {
+        return <ProblemSection user={user} onBack={handleBackToHome} />;
+    }
+
     return (
         <div className="min-h-screen bg-white">
             <Header
@@ -131,6 +154,7 @@ export default function App() {
                 onLogout={handleLogout}
                 onWriteReviewClick={handleWriteReviewClick}
                 onDashboardClick={handleDashboardClick}
+                onProblemSectionClick={handleProblemSectionClick}
             />
             {showCounsellingForm ? (
                 <CounsellingForm onBack={handleBackFromCounselling} />

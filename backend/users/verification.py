@@ -232,31 +232,34 @@ def verify_student_documents(marksheet_stream, receipt_stream, form_data):
         return verification_metrics
 
     # 1. Name Match
-    def name_exists(cleaned_text, full_name, threshold=0.90):
+    def name_exists(cleaned_text, full_name, threshold=0.80):
         """
-        Checks if every component of the user's name exists as a word 
-        in the cleaned OCR text, regardless of order.
-        Allows for minor spelling variations (e.g. GOPALE vs GOPALER).
+        Fuzzy check if name components exist in the text, handling missing spaces/typos robustly
+        via continuous character-sequence matching with an 80% threshold.
         """
-        # Strip punctuation for name matching
         clean_full_name = re.sub(r'[^\w\s]', ' ', full_name.upper())
-        clean_text = re.sub(r'[^\w\s]', ' ', cleaned_text.upper())
-        
         user_parts = [p.strip() for p in clean_full_name.split() if p.strip()]
         if not user_parts: return False
         
-        words_in_text = set(clean_text.split())
+        clean_ocr = re.sub(r'[^\w]', '', cleaned_text.upper())
+        if not clean_ocr: return False
         
         for part in user_parts:
-            # Direct word match
-            if part in words_in_text:
-                continue
+            part_len = len(part)
+            if part_len == 0: continue
             
-            # Fuzzy word match (handles minor typos)
+            if part in clean_ocr:
+                continue
+                
             found_fuzzy = False
-            for ocr_w in words_in_text:
-                if SequenceMatcher(None, part, ocr_w).ratio() >= threshold:
-                    found_fuzzy = True
+            n = len(clean_ocr)
+            for length in range(max(1, part_len - 2), part_len + 3):
+                for i in range(n - length + 1):
+                    window = clean_ocr[i:i+length]
+                    if SequenceMatcher(None, part, window).ratio() >= threshold:
+                        found_fuzzy = True
+                        break
+                if found_fuzzy:
                     break
             
             if not found_fuzzy:

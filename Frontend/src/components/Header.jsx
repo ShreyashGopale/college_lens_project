@@ -1,4 +1,4 @@
-import { Search, Bell, User, Eye, EyeOff, Upload, LogOut, ChevronDown, LayoutDashboard } from "lucide-react";
+import { Search, Bell, User, Eye, EyeOff, Upload, LogOut, ChevronDown, LayoutDashboard, AlertTriangle } from "lucide-react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { useState } from "react";
@@ -13,7 +13,7 @@ import { LoginDialog } from "./auth/LoginDialog";
 import { collegeService } from "../services/api";
 import { useEffect } from "react";
 
-export function Header({ onLogoClick, user, onLogin, onLogout, onWriteReviewClick, onDashboardClick }) {
+export function Header({ onLogoClick, user, onLogin, onLogout, onWriteReviewClick, onDashboardClick, onProblemSectionClick }) {
 
     const [isLoginDropdownOpen, setIsLoginDropdownOpen] = useState(false);
     const [isLoginDialogOpen, setIsLoginDialogOpen] = useState(false);
@@ -226,6 +226,12 @@ export function Header({ onLogoClick, user, onLogin, onLogout, onWriteReviewClic
                                     <DropdownMenuItem onClick={() => onDashboardClick && onDashboardClick()} className="cursor-pointer">
                                         <LayoutDashboard className="w-4 h-4 mr-2" />
                                         Dashboard
+                                    </DropdownMenuItem>
+                                )}
+                                {user.role === 'student' && (
+                                    <DropdownMenuItem onClick={() => onProblemSectionClick && onProblemSectionClick()} className="cursor-pointer">
+                                        <AlertTriangle className="w-4 h-4 mr-2 text-yellow-500" />
+                                        Problem Section
                                     </DropdownMenuItem>
                                 )}
                                 <DropdownMenuItem 

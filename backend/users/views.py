@@ -74,6 +74,44 @@ class StudentCollegeRegisterView(generics.CreateAPIView):
             'branch': request.data.get('branch')
         }
         
+        # 2.5 Verify against the official CollegeStudent database
+        from colleges.models import CollegeStudent
+        from django.db.models import Q
+        from django.utils import timezone
+        
+        first_name = form_data['first_name'].strip() if form_data['first_name'] else ""
+        middle_name = form_data['middle_name'].strip() if form_data['middle_name'] else ""
+        last_name = form_data['last_name'].strip() if form_data['last_name'] else ""
+        branch_name = form_data['branch'].strip() if form_data['branch'] else ""
+        
+        student_query = CollegeStudent.objects.filter(
+            college_id=college_id,
+            first_name__iexact=first_name,
+            last_name__iexact=last_name,
+            branch__name__iexact=branch_name
+        )
+        
+        if middle_name:
+            student_query = student_query.filter(middle_name__iexact=middle_name)
+        else:
+            student_query = student_query.filter(Q(middle_name__isnull=True) | Q(middle_name=''))
+            
+        matched_student = student_query.first()
+        
+        if not matched_student:
+            return Response({
+                'error': 'Verification Failed',
+                'details': ['Your details (name and branch) could not be verified against the college\'s official student list. Please contact your college administrator.']
+            }, status=status.HTTP_400_BAD_REQUEST)
+            
+        # If student's admission year is the current year, do not allow registration
+        current_year = timezone.now().year
+        if matched_student.year_of_admission == current_year:
+            return Response({
+                'error': 'Verification Failed',
+                'details': [f'Registration is not allowed for students admitted in the current academic year ({current_year}).']
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
         # 3. Perform OCR Verification
         verification_results = verify_student_documents(marksheet, fees_receipt, form_data)
         
