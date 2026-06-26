@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { collegeService, reviewService, galleryService, cutoffService, courseService, authService, collegeStudentService, problemService } from "../services/api";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "./ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
-import { Star, Users, MessageSquare, LogOut, MapPin, Building, Briefcase, IndianRupee, Upload, Camera, Trash2, Image, Video, Plus, Home, Settings, KeyRound, AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, Eye, EyeOff, GraduationCap, CheckCircle, Clock, X } from "lucide-react";
+import { Star, Users, MessageSquare, LogOut, MapPin, Building, Briefcase, IndianRupee, Upload, Camera, Trash2, Image, Video, Plus, Home, Settings, KeyRound, AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, Eye, EyeOff, GraduationCap, CheckCircle, Clock, X, Pencil } from "lucide-react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
@@ -55,6 +55,8 @@ export function CollegeDashboard({ user, onLogout, onGoHome }) {
     const [bannerImages, setBannerImages] = useState([]);
     const [currentBannerIndex, setCurrentBannerIndex] = useState(0);
     const [bannerUploading, setBannerUploading] = useState(false);
+    const [isPhotoMenuOpen, setIsPhotoMenuOpen] = useState(false);
+    const [imageToDelete, setImageToDelete] = useState(null);
 
     // Cutoffs State
     const [cutoffs, setCutoffs] = useState([]);
@@ -421,6 +423,26 @@ export function CollegeDashboard({ user, onLogout, onGoHome }) {
         }
     };
 
+    const handleDeleteBannerImage = async () => {
+        if (!imageToDelete) return;
+        try {
+            setBannerUploading(true);
+            await galleryService.delete(imageToDelete);
+            setBannerImages(prev => prev.filter(img => img.id !== imageToDelete));
+            setGalleryMedia(prev => prev.filter(img => img.id !== imageToDelete));
+            setImageToDelete(null);
+            if (currentBannerIndex >= bannerImages.length - 1) {
+                setCurrentBannerIndex(Math.max(0, bannerImages.length - 2));
+            }
+            alert("Banner image deleted successfully!");
+        } catch (error) {
+            console.error("Failed to delete banner", error);
+            alert("Failed to delete image.");
+        } finally {
+            setBannerUploading(false);
+        }
+    };
+
     // Initial data fetch
     useEffect(() => {
         const fetchData = async () => {
@@ -582,16 +604,13 @@ export function CollegeDashboard({ user, onLogout, onGoHome }) {
     return (
         <div className="min-h-screen bg-gray-50">
             {/* Dashboard Header */}
-            <header className="bg-white border-b shadow-sm">
+            <header className="bg-white border-b shadow-sm relative z-50">
                 <div className="container mx-auto px-6 py-4 flex items-center justify-between">
                     <div className="flex items-center gap-4">
                         <Button variant="ghost" size="icon" onClick={onGoHome} className="text-gray-500 hover:text-gray-900 border" title="Go to Home Page">
                             <Home className="w-5 h-5" />
                         </Button>
                         <div className="flex items-center gap-2">
-                            <div className="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center text-white font-bold">
-                                {college.name.substring(0, 2)}
-                            </div>
                             <div>
                                 <h1 className="text-xl font-bold text-gray-900">Admin Dashboard</h1>
                                 <p className="text-sm text-gray-500">{college.name}</p>
@@ -617,8 +636,8 @@ export function CollegeDashboard({ user, onLogout, onGoHome }) {
                             {isAccountMenuOpen && (
                                 <>
                                     {/* Invisible overlay to close the dropdown */}
-                                    <div className="fixed inset-0 z-30" onClick={() => setIsAccountMenuOpen(false)} />
-                                    <div className="absolute right-0 mt-2 w-52 bg-white rounded-lg shadow-lg border z-40 py-1">
+                                    <div className="fixed inset-0 z-[60]" onClick={() => setIsAccountMenuOpen(false)} />
+                                    <div className="absolute right-0 mt-2 w-52 bg-white rounded-lg shadow-lg border z-[70] py-1">
                                         <button
                                             className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-3"
                                             onClick={() => { setIsAccountMenuOpen(false); }}
@@ -700,37 +719,67 @@ export function CollegeDashboard({ user, onLogout, onGoHome }) {
                         </>
                     )}
 
-                    {/* Add Banner Image '+' Button */}
-                    <div className={`absolute top-4 right-4 z-50 rounded-full p-2 cursor-pointer transition-colors ${bannerImages.length > 0 ? 'bg-white/20 hover:bg-white/40 backdrop-blur-sm text-white' : 'bg-gray-100 hover:bg-gray-200 text-gray-800 border'}`} title="Add carousel image">
-                        <Plus className="w-5 h-5" />
-                        <input
-                            type="file"
-                            accept="image/*"
-                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-50"
-                            disabled={bannerUploading}
-                            onChange={async (e) => {
-                                const file = e.target.files[0];
-                                if (!file) return;
-                                try {
-                                    setBannerUploading(true);
-                                    const formData = new FormData();
-                                    formData.append('file', file);
-                                    formData.append('college', college.id);
-                                    formData.append('category', 'campus');
-                                    formData.append('title', file.name.split('.')[0]);
-                                    const newMedia = await galleryService.upload(formData);
-                                    setBannerImages(prev => [...prev, newMedia]);
-                                    setGalleryMedia(prev => [newMedia, ...prev]);
-                                    setCurrentBannerIndex(bannerImages.length);
-                                } catch (error) {
-                                    console.error("Banner upload failed", error);
-                                    alert("Failed to upload banner image.");
-                                } finally {
-                                    setBannerUploading(false);
-                                    e.target.value = '';
-                                }
-                            }}
-                        />
+                    {/* Edit Photo Dropdown */}
+                    <div className="absolute top-4 right-4 z-50">
+                        <div 
+                            className={`rounded-full p-2 cursor-pointer transition-colors ${bannerImages.length > 0 ? 'bg-white/20 hover:bg-white/40 backdrop-blur-sm text-white' : 'bg-gray-100 hover:bg-gray-200 text-gray-800 border'}`}
+                            onClick={() => setIsPhotoMenuOpen(!isPhotoMenuOpen)}
+                            title="Edit banner image"
+                        >
+                            <Pencil className="w-5 h-5" />
+                        </div>
+                        {isPhotoMenuOpen && (
+                            <>
+                                <div className="fixed inset-0 z-[60]" onClick={() => setIsPhotoMenuOpen(false)} />
+                                <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border z-[70] py-1 overflow-hidden">
+                                    <label className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-3 cursor-pointer">
+                                        <Upload className="w-4 h-4" />
+                                        Upload New
+                                        <input
+                                            type="file"
+                                            accept="image/*"
+                                            className="hidden"
+                                            disabled={bannerUploading}
+                                            onChange={async (e) => {
+                                                setIsPhotoMenuOpen(false);
+                                                const file = e.target.files[0];
+                                                if (!file) return;
+                                                try {
+                                                    setBannerUploading(true);
+                                                    const formData = new FormData();
+                                                    formData.append('file', file);
+                                                    formData.append('college', college.id);
+                                                    formData.append('category', 'campus');
+                                                    formData.append('title', file.name.split('.')[0]);
+                                                    const newMedia = await galleryService.upload(formData);
+                                                    setBannerImages(prev => [...prev, newMedia]);
+                                                    setGalleryMedia(prev => [newMedia, ...prev]);
+                                                    setCurrentBannerIndex(bannerImages.length);
+                                                } catch (error) {
+                                                    console.error("Banner upload failed", error);
+                                                    alert("Failed to upload banner image.");
+                                                } finally {
+                                                    setBannerUploading(false);
+                                                    e.target.value = '';
+                                                }
+                                            }}
+                                        />
+                                    </label>
+                                    {bannerImages.length > 0 && (
+                                        <button 
+                                            className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-3"
+                                            onClick={() => {
+                                                setIsPhotoMenuOpen(false);
+                                                setImageToDelete(bannerImages[currentBannerIndex]?.id);
+                                            }}
+                                        >
+                                            <Trash2 className="w-4 h-4" />
+                                            Delete Current
+                                        </button>
+                                    )}
+                                </div>
+                            </>
+                        )}
                     </div>
                     {bannerUploading && (
                         <div className={`absolute top-4 right-16 z-[60] px-3 py-1.5 rounded-full text-xs ${bannerImages.length > 0 ? 'bg-black/60 text-white' : 'bg-gray-200 text-gray-800'}`}>
@@ -739,52 +788,48 @@ export function CollegeDashboard({ user, onLogout, onGoHome }) {
                     )}
 
                     {/* Foreground Content */}
-                    <div className={`relative z-10 flex gap-6 ${bannerImages.length > 0 ? 'p-6 items-end' : 'p-6 items-center'}`} style={bannerImages.length > 0 ? { minHeight: '280px' } : {}}>
-                        {/* College Logo */}
-                        <div className={`relative group flex-shrink-0 overflow-hidden ${bannerImages.length > 0 ? 'rounded-xl border-2 border-white/30 shadow-lg' : 'rounded-lg border'}`} style={{ width: '128px', height: '128px', minWidth: '128px', minHeight: '128px', maxWidth: '128px', maxHeight: '128px' }}>
-                            {college.image ? (
-                                <img
-                                    src={college.image}
-                                    alt={college.name}
-                                    className="w-full h-full object-cover"
-                                />
-                            ) : (
-                                <div className={`w-full h-full flex items-center justify-center ${bannerImages.length > 0 ? 'bg-white/20 backdrop-blur-sm text-white/70' : 'bg-gray-100 text-gray-400'}`}>
-                                    <Building className="w-12 h-12" />
-                                </div>
-                            )}
-                            <label className="absolute inset-0 bg-black/50 text-white flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer rounded-xl">
-                                <Camera className="w-6 h-6 mb-1" />
-                                <span className="text-xs">Change Logo</span>
-                                <input
-                                    type="file"
-                                    accept="image/*"
-                                    className="hidden"
-                                    onChange={handlePhotoUpload}
-                                    disabled={uploading}
-                                />
-                            </label>
-                            {uploading && <div className="absolute inset-0 bg-white/80 flex items-center justify-center z-10 rounded-xl"><span className="text-xs font-bold text-gray-800">Uploading...</span></div>}
-                        </div>
+                    <div className={`relative z-10 flex flex-col justify-end ${bannerImages.length > 0 ? 'p-6' : 'p-6'}`} style={bannerImages.length > 0 ? { minHeight: '340px' } : {}}>
+                        <div className="flex flex-col items-start gap-3">
+                            {/* College Logo */}
+                            <div className={`relative group flex-shrink-0 overflow-hidden ${bannerImages.length > 0 ? 'rounded-xl border-2 border-white/30 shadow-lg' : 'rounded-lg border'}`} style={{ width: '120px', height: '120px', minWidth: '120px', minHeight: '120px', maxWidth: '120px', maxHeight: '120px' }}>
+                                {college.image ? (
+                                    <img
+                                        src={college.image}
+                                        alt={college.name}
+                                        className="w-full h-full object-cover"
+                                    />
+                                ) : (
+                                    <div className={`w-full h-full flex items-center justify-center ${bannerImages.length > 0 ? 'bg-white/20 backdrop-blur-sm text-white/70' : 'bg-gray-100 text-gray-400'}`}>
+                                        <Building className="w-12 h-12" />
+                                    </div>
+                                )}
+                                <label className="absolute inset-0 bg-black/50 text-white flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer rounded-xl">
+                                    <Camera className="w-6 h-6 mb-1" />
+                                    <span className="text-xs">Change Logo</span>
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        className="hidden"
+                                        onChange={handlePhotoUpload}
+                                        disabled={uploading}
+                                    />
+                                </label>
+                                {uploading && <div className="absolute inset-0 bg-white/80 flex items-center justify-center z-10 rounded-xl"><span className="text-xs font-bold text-gray-800">Uploading...</span></div>}
+                            </div>
 
-                        {/* College Info */}
-                        <div className="flex-1">
-                            <h2 className={`text-2xl font-bold ${bannerImages.length > 0 ? 'text-white drop-shadow-md' : 'text-gray-900'}`}>{college.name}</h2>
-                            <p className={`flex items-center gap-1 mt-1 text-sm ${bannerImages.length > 0 ? 'text-white/80' : 'text-gray-500'}`}>
-                                <MapPin className="w-4 h-4" /> {college.location}
-                            </p>
-                            <div className="flex gap-4 mt-4">
-                                <div className={`text-center px-4 py-2 rounded-lg border ${bannerImages.length > 0 ? 'bg-white/15 backdrop-blur-sm border-white/20' : 'bg-blue-50 border-blue-100'}`}>
-                                    <p className={`text-[10px] font-medium uppercase tracking-wide ${bannerImages.length > 0 ? 'text-blue-200' : 'text-blue-600'}`}>Avg Package</p>
-                                    <p className={`text-base font-bold ${bannerImages.length > 0 ? 'text-white' : 'text-blue-900'}`}>₹{college.average_package || "N/A"} LPA</p>
-                                </div>
-                                <div className={`text-center px-4 py-2 rounded-lg border ${bannerImages.length > 0 ? 'bg-white/15 backdrop-blur-sm border-white/20' : 'bg-green-50 border-green-100'}`}>
-                                    <p className={`text-[10px] font-medium uppercase tracking-wide ${bannerImages.length > 0 ? 'text-green-200' : 'text-green-600'}`}>Highest Package</p>
-                                    <p className={`text-base font-bold ${bannerImages.length > 0 ? 'text-white' : 'text-green-900'}`}>₹{college.highest_package || "N/A"} LPA</p>
-                                </div>
-                                <div className={`text-center px-4 py-2 rounded-lg border ${bannerImages.length > 0 ? 'bg-white/15 backdrop-blur-sm border-white/20' : 'bg-yellow-50 border-yellow-100'}`}>
-                                    <p className={`text-[10px] font-medium uppercase tracking-wide ${bannerImages.length > 0 ? 'text-yellow-200' : 'text-yellow-600'}`}>Rating</p>
-                                    <p className={`text-base font-bold ${bannerImages.length > 0 ? 'text-white' : 'text-yellow-900'}`}>{college.average_rating || "0.0"}/5</p>
+                            {/* College Info & Rating */}
+                            <div className="flex flex-col items-start gap-2">
+                                <h2 className={`text-xl md:text-2xl font-bold px-4 py-1.5 rounded-full inline-block ${bannerImages.length > 0 ? 'bg-white text-gray-900 shadow-md' : 'text-gray-900'}`}>
+                                    {college.name}
+                                </h2>
+                                <div className="flex flex-wrap items-center gap-3">
+                                    <p className={`flex items-center gap-1 text-sm px-3 py-1.5 rounded-full ${bannerImages.length > 0 ? 'bg-black/60 backdrop-blur-md text-white' : 'text-gray-500 border bg-gray-50'}`}>
+                                        <MapPin className="w-4 h-4" /> {college.location}
+                                    </p>
+                                    <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full ${bannerImages.length > 0 ? 'bg-white shadow-md text-gray-900 font-bold' : 'bg-white border text-gray-900 font-bold'}`}>
+                                        <Star className="w-4 h-4 fill-current text-yellow-500" />
+                                        <span className="text-sm">{college.average_rating || "0.0"} / 5</span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -2092,6 +2137,27 @@ export function CollegeDashboard({ user, onLogout, onGoHome }) {
                     </div>
                 </DialogContent>
             </Dialog>
+
+            {/* Delete Banner Image Dialog */}
+            <Dialog open={!!imageToDelete} onOpenChange={(open) => !open && setImageToDelete(null)}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle className="text-lg">Delete Photo?</DialogTitle>
+                    </DialogHeader>
+                    <div className="mt-4">
+                        <p className="text-gray-700">Are you sure you want to delete this photo from the carousel?</p>
+                        <div className="flex justify-end gap-3 pt-6">
+                            <Button variant="outline" onClick={() => setImageToDelete(null)} disabled={bannerUploading}>
+                                No
+                            </Button>
+                            <Button variant="destructive" onClick={handleDeleteBannerImage} disabled={bannerUploading}>
+                                {bannerUploading ? 'Deleting...' : 'Yes, Delete'}
+                            </Button>
+                        </div>
+                    </div>
+                </DialogContent>
+            </Dialog>
+
         </div>
     );
 }

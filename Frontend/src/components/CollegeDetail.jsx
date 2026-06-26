@@ -255,130 +255,152 @@ export function CollegeDetail({ collegeId, onBack, user, onLogin, initialTab = "
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [lightboxOpen, lightboxImages.length]);
 
+  const bannerImages = galleryData.filter(item => item.file && (item.file.endsWith('.jpg') || item.file.endsWith('.jpeg') || item.file.endsWith('.png') || item.file.endsWith('.webp') || item.file.endsWith('.gif') || item.category === 'campus'));
+  const [currentBannerIndex, setCurrentBannerIndex] = useState(0);
+
+  // Auto-rotate banner images
+  useEffect(() => {
+    if (bannerImages.length > 1) {
+        const timer = setInterval(() => {
+            setCurrentBannerIndex((prev) => (prev === bannerImages.length - 1 ? 0 : prev + 1));
+        }, 5000);
+        return () => clearInterval(timer);
+    }
+  }, [bannerImages.length]);
+
   if (loading || !college) {
     return <div className="min-h-screen flex items-center justify-center">Loading college details...</div>;
   }
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Hero Section with Image and College Info Card */}
-      <div className="relative h-[450px]">
-        {/* Background Image Carousel */}
-        <Carousel className="w-full h-full">
-          <CarouselContent>
-            {college.images.map((image, index) => (
-              <CarouselItem key={index}>
-                <div className="relative h-[450px]">
-                  <ImageWithFallback
-                    src={image}
-                    alt={`${college.fullName} - Image ${index + 1}`}
-                    className="w-full h-full object-cover"
-                  />
-                  {/* Overlay for better text visibility */}
-                  <div className="absolute inset-0 bg-black/20" />
-                </div>
-              </CarouselItem>
+      {/* Hero Section with Image and College Info */}
+      <div className={`relative overflow-hidden ${bannerImages.length > 0 ? 'bg-black' : 'bg-white shadow-sm'}`}>
+        {/* Carousel Background */}
+        {bannerImages.length > 0 ? (
+          <>
+            {bannerImages.map((img, index) => (
+              <div
+                key={img.id}
+                className="absolute inset-0 transition-opacity duration-700 ease-in-out cursor-pointer"
+                style={{ opacity: index === currentBannerIndex ? 1 : 0 }}
+                onClick={() => openLightbox(img, galleryData)}
+              >
+                <img
+                  src={img.file}
+                  alt={`College banner ${index + 1}`}
+                  className="w-full h-full object-cover"
+                />
+              </div>
             ))}
-          </CarouselContent>
-          <CarouselPrevious className="left-4" />
-          <CarouselNext className="right-4" />
-        </Carousel>
+            {/* Carousel Navigation Arrows */}
+            {bannerImages.length > 1 && (
+              <>
+                <button
+                  onClick={() => setCurrentBannerIndex(prev => prev === 0 ? bannerImages.length - 1 : prev - 1)}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 z-20 bg-black/40 hover:bg-black/60 text-white rounded-full p-1.5 transition-colors"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  onClick={() => setCurrentBannerIndex(prev => prev === bannerImages.length - 1 ? 0 : prev + 1)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 z-20 bg-black/40 hover:bg-black/60 text-white rounded-full p-1.5 transition-colors"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+                {/* Dots Indicator */}
+                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex gap-1.5">
+                  {bannerImages.map((_, idx) => (
+                    <button
+                      key={idx}
+                      onClick={() => setCurrentBannerIndex(idx)}
+                      className={`w-2 h-2 rounded-full transition-colors ${idx === currentBannerIndex ? 'bg-white' : 'bg-white/50'}`}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+            {/* Dark Gradient Overlay for readability */}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-black/20 z-10 pointer-events-none" />
+          </>
+        ) : (
+          <div className="absolute inset-0 bg-gray-100 flex items-center justify-center">
+            <span className="text-gray-400">No banner images available</span>
+          </div>
+        )}
 
         {/* Back Button */}
-        <div className="absolute top-4 left-4 z-10">
-          <Button variant="secondary" onClick={onBack} className="gap-2">
+        <div className="absolute top-4 left-4 z-20">
+          <Button variant="secondary" onClick={onBack} className="gap-2 bg-white/80 hover:bg-white text-gray-900 shadow-sm backdrop-blur-sm">
             <ArrowLeft className="w-4 h-4" />
             Back
           </Button>
         </div>
 
-        {/* College Info Card Overlay */}
-        <div className="absolute bottom-0 left-0 right-0">
-          <div className="container mx-auto px-6 pb-6">
-            <Card className="bg-white shadow-lg">
-              <CardContent className="p-6">
-                <div className="flex items-start justify-between gap-6">
-                  {/* Left Section - Logo and Details */}
-                  <div className="flex gap-4 flex-1">
-                    {/* College Logo */}
-                    <div className="w-20 h-20 bg-blue-100 rounded-lg flex items-center justify-center flex-shrink-0 border-2 border-blue-200">
-                      <span className="text-2xl text-blue-900">{college.name.substring(0, 2)}</span>
-                    </div>
-
-                    {/* College Details */}
-                    <div className="flex-1">
-                      <h1 className="text-2xl text-gray-900 mb-2">
-                        {college.fullName}
-                      </h1>
-
-                      <div className="flex items-center gap-4 flex-wrap mb-3">
-                        <div className="flex items-center gap-1 text-gray-600 text-sm">
-                          <MapPin className="w-4 h-4" />
-                          {college.location}
-                        </div>
-                        <Badge variant="outline" className="text-xs">Estd {college.yearEstablished}</Badge>
-                        {college.type && <Badge variant="outline" className="text-xs">{college.type}</Badge>}
-                        {college.accreditation?.map((acc, index) => (
-                          <Badge key={index} variant="outline" className="text-xs">{acc}</Badge>
-                        ))}
-                        {college.naacGrade && (
-                          <Badge variant="outline" className="text-xs">NAAC Grade {college.naacGrade}</Badge>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Right Section - Rating & Action */}
-                  <div className="flex flex-col items-end gap-3">
-                    {/* Rating */}
-                    <div className="flex flex-col items-center gap-2 bg-blue-50 p-4 rounded-lg w-full">
-                      <div className="text-4xl text-blue-600">
-                        {college.rating}/5
-                      </div>
-                      <div className="flex gap-0.5">
-                        {[...Array(5)].map((_, i) => (
-                          <Star
-                            key={i}
-                            className={`w-4 h-4 ${i < Math.floor(college.rating)
-                              ? "fill-yellow-400 text-yellow-400"
-                              : "fill-gray-300 text-gray-300"
-                              }`}
-                          />
-                        ))}
-                      </div>
-                      <span className="text-xs text-gray-600">Based on reviews</span>
-                    </div>
-
-                    {/* Action Button */}
-                    {isRegisteredForThisCollege ? (
-                      <Button
-                        onClick={() => {
-                          setActiveTab("reviews");
-                          setIsWriteReviewOpen(true);
-                        }}
-                        className="bg-yellow-400 text-black hover:bg-yellow-500 gap-2 w-full"
-                      >
-                        <Plus className="w-4 h-4" />
-                        Write Review
-                      </Button>
-                    ) : !isLoggedIn ? (
-                      <div className="w-full flex flex-col gap-2">
-                        <Button 
-                          onClick={() => setShowRegisterModal(true)}
-                          className="bg-blue-600 text-white hover:bg-blue-700 w-full"
-                        >
-                          Create Student Account
-                        </Button>
-                        <p className="text-xs text-center text-gray-500">
-                          Already a student here? <button onClick={() => setIsLoginDialogOpen(true)} className="text-blue-600 hover:underline">Login</button>
-                        </p>
-                      </div>
-                    ) : null}
-                  </div>
+        {/* Foreground Content */}
+        <div className="relative z-10 p-6 flex flex-col md:flex-row md:items-end justify-between gap-6" style={bannerImages.length > 0 ? { minHeight: '340px' } : { minHeight: '200px' }}>
+          
+          <div className="flex flex-col items-start gap-3 mt-auto">
+            {/* College Logo */}
+            <div className={`relative flex-shrink-0 overflow-hidden ${bannerImages.length > 0 ? 'rounded-xl border-2 border-white/30 shadow-lg' : 'rounded-lg border'}`} style={{ width: '120px', height: '120px', minWidth: '120px', minHeight: '120px', maxWidth: '120px', maxHeight: '120px' }}>
+              {college.images && college.images[0] ? (
+                <img
+                  src={college.images[0]}
+                  alt={college.fullName}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center bg-blue-100">
+                  <span className="text-3xl font-bold text-blue-900">{college.name}</span>
                 </div>
-              </CardContent>
-            </Card>
+              )}
+            </div>
+
+            {/* College Info & Rating */}
+            <div className="flex flex-col items-start gap-2">
+              <h1 className={`text-xl md:text-2xl font-bold px-4 py-1.5 rounded-full inline-block ${bannerImages.length > 0 ? 'bg-white text-gray-900 shadow-md' : 'text-gray-900'}`}>
+                {college.fullName}
+              </h1>
+              <div className="flex flex-wrap items-center gap-3">
+                <p className={`flex items-center gap-1 text-sm px-3 py-1.5 rounded-full ${bannerImages.length > 0 ? 'bg-black/60 backdrop-blur-md text-white' : 'text-gray-500 border bg-gray-50'}`}>
+                  <MapPin className="w-4 h-4" /> {college.location}
+                </p>
+                <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full ${bannerImages.length > 0 ? 'bg-white shadow-md text-gray-900 font-bold' : 'bg-white border text-gray-900 font-bold'}`}>
+                  <Star className="w-4 h-4 fill-current text-yellow-500" />
+                  <span className="text-sm">{college.rating || "0.0"} / 5</span>
+                </div>
+              </div>
+            </div>
           </div>
+
+          {/* Action Button - aligned to right on desktop */}
+          <div className="flex flex-col items-end gap-3 shrink-0 self-end">
+            {isRegisteredForThisCollege ? (
+              <Button
+                onClick={() => {
+                  setActiveTab("reviews");
+                  setIsWriteReviewOpen(true);
+                }}
+                className={`gap-2 w-full md:w-auto shadow-md ${bannerImages.length > 0 ? 'bg-yellow-400 text-yellow-950 hover:bg-yellow-500' : 'bg-yellow-400 text-yellow-900'}`}
+              >
+                <Plus className="w-4 h-4" />
+                Write Review
+              </Button>
+            ) : !isLoggedIn ? (
+              <div className="flex flex-col gap-2 w-full md:w-auto p-4 rounded-xl backdrop-blur-md bg-white/10 border border-white/20 shadow-lg">
+                <Button 
+                  onClick={() => setShowRegisterModal(true)}
+                  className="bg-blue-600 text-white hover:bg-blue-700 shadow-md w-full"
+                >
+                  Create Student Account
+                </Button>
+                <p className={`text-xs text-center ${bannerImages.length > 0 ? 'text-white/80' : 'text-gray-600'}`}>
+                  Already a student here? <button onClick={() => setIsLoginDialogOpen(true)} className={`${bannerImages.length > 0 ? 'text-blue-300' : 'text-blue-600'} hover:underline font-medium`}>Login</button>
+                </p>
+              </div>
+            ) : null}
+          </div>
+
         </div>
       </div>
 

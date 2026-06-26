@@ -6,7 +6,7 @@ import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { Textarea } from "./ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "./ui/dialog";
-import { AlertTriangle, Plus, ArrowLeft, CheckCircle, Clock, X, Upload, Image, Video, Eye } from "lucide-react";
+import { AlertTriangle, Plus, ArrowLeft, CheckCircle, Clock, X, Upload, Image, Video, Eye, Pencil } from "lucide-react";
 
 const PROBLEM_TYPES = [
     { value: 'technical', label: 'Technical' },
@@ -167,18 +167,27 @@ export function ProblemSection({ user, onBack }) {
 
             <main className="container mx-auto px-6 py-8">
                 {/* Stats bar */}
-                <div className="flex flex-wrap gap-4 mb-8">
-                    <div className="flex items-center gap-2 px-4 py-2 bg-white border rounded-lg shadow-sm">
-                        <div className="w-3 h-3 rounded-full bg-yellow-400"></div>
-                        <span className="text-sm font-medium text-gray-700">Pending: {problems.filter(p => p.status === 'pending').length}</span>
+                <div className="flex flex-wrap items-center justify-between mb-8">
+                    <div className="flex flex-wrap gap-4">
+                        <div className="flex items-center gap-2 px-4 py-2 bg-white border rounded-lg shadow-sm">
+                            <div className="w-3 h-3 rounded-full bg-yellow-400"></div>
+                            <span className="text-sm font-medium text-gray-700">Pending: {problems.filter(p => p.status === 'pending').length}</span>
+                        </div>
+                        <div className="flex items-center gap-2 px-4 py-2 bg-white border rounded-lg shadow-sm">
+                            <div className="w-3 h-3 rounded-full bg-green-400"></div>
+                            <span className="text-sm font-medium text-gray-700">Resolved: {problems.filter(p => p.status === 'resolved').length}</span>
+                        </div>
+                        <div className="flex items-center gap-2 px-4 py-2 bg-white border rounded-lg shadow-sm">
+                            <span className="text-sm font-medium text-gray-700">Total: {problems.length}</span>
+                        </div>
                     </div>
-                    <div className="flex items-center gap-2 px-4 py-2 bg-white border rounded-lg shadow-sm">
-                        <div className="w-3 h-3 rounded-full bg-green-400"></div>
-                        <span className="text-sm font-medium text-gray-700">Resolved: {problems.filter(p => p.status === 'resolved').length}</span>
-                    </div>
-                    <div className="flex items-center gap-2 px-4 py-2 bg-white border rounded-lg shadow-sm">
-                        <span className="text-sm font-medium text-gray-700">Total: {problems.length}</span>
-                    </div>
+                    <Button
+                        onClick={() => setShowReportForm(true)}
+                        className="bg-yellow-400 hover:bg-yellow-500 text-black font-semibold gap-2"
+                    >
+                        <Pencil className="w-4 h-4" />
+                        Report a Problem
+                    </Button>
                 </div>
 
                 {/* Problems List */}
@@ -228,14 +237,6 @@ export function ProblemSection({ user, onBack }) {
                 )}
             </main>
 
-            {/* Floating Report Button */}
-            <button
-                onClick={() => setShowReportForm(true)}
-                className="fixed bottom-8 right-8 bg-red-600 hover:bg-red-700 text-white rounded-full px-6 py-4 shadow-xl flex items-center gap-2 text-sm font-semibold z-40 transition-all hover:scale-105"
-            >
-                <Plus className="w-5 h-5" />
-                Report a Problem
-            </button>
 
             {/* Report Problem Dialog */}
             <Dialog open={showReportForm} onOpenChange={setShowReportForm}>
